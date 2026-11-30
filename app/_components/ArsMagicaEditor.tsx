@@ -24,6 +24,7 @@ export default function ArsMagicaEditor({ characterId, onSave }: ArsMagicaEditor
                     plural="virtues"
                     catalogService={VirtueService}
                     getCharacterTraits={CharacterService.getCharacterVirtues}
+                    getCharacterAbilities={CharacterService.getCharacterAbilities}
                     addCharacterTrait={CharacterService.addCharacterVirtue}
                     deleteCharacterTrait={CharacterService.deleteCharacterVirtue}
                 />
@@ -36,6 +37,7 @@ export default function ArsMagicaEditor({ characterId, onSave }: ArsMagicaEditor
                     plural="flaws"
                     catalogService={FlawService}
                     getCharacterTraits={CharacterService.getCharacterFlaws}
+                    getCharacterAbilities={CharacterService.getCharacterAbilities}
                     addCharacterTrait={CharacterService.addCharacterFlaw}
                     deleteCharacterTrait={CharacterService.deleteCharacterFlaw}
                 />

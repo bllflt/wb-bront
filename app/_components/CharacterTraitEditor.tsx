@@ -16,11 +16,11 @@ interface TraitCatalogService {
     semanticSearch: (query: string) => Promise<any>;
 }
 
-interface AbilityDetails {
-    speciality: string | null;
-    exp: number | null;
-    score: number | null;
-    parameters: Record<string, string>;
+interface TraitDetails {
+    speciality?: string | null;
+    exp?: number | null;
+    score?: number | null;
+    parameters?: Record<string, string | number>;
 }
 
 interface CharacterTrait {
@@ -29,6 +29,11 @@ interface CharacterTrait {
     speciality?: string | null;
     exp?: number | null;
     score?: number | null;
+}
+
+interface CharacterAbilityOption {
+    id: string | number;
+    displayValue: string;
 }
 
 interface CharacterTraitEditorProps {
@@ -40,7 +45,8 @@ interface CharacterTraitEditorProps {
     showAbilityFields?: boolean;
     catalogService: TraitCatalogService;
     getCharacterTraits: (id: string | number) => Promise<any>;
-    addCharacterTrait: (id: string | number, name: string, details?: AbilityDetails) => Promise<any>;
+    getCharacterAbilities?: (id: string | number) => Promise<any>;
+    addCharacterTrait: (id: string | number, name: string, details?: TraitDetails) => Promise<any>;
     deleteCharacterTrait: (id: string | number, name: string) => Promise<any>;
 }
 
@@ -73,6 +79,18 @@ function getDisplayValue(template: string | null, parameters: Record<string, str
     const variables = getTemplateVariables(template);
     if (!variables.length || variables.some(parameter => !parameters[parameter]?.trim())) return null;
     return template.replace(/\{([^{}]+)\}/g, (_, parameter: string) => parameters[parameter.trim()]);
+}
+
+function getCharacterAbilityOptions(data: any): CharacterAbilityOption[] {
+    const abilities = Array.isArray(data) ? data : Array.isArray(data?.abilities) ? data.abilities : [];
+    return abilities.flatMap((ability: any) => {
+        if (!ability || typeof ability !== 'object') return [];
+        const id = ability.id ?? ability.character_ability_id;
+        if (typeof id !== 'string' && typeof id !== 'number') return [];
+        const displayValue = ability.display_value ?? ability.name;
+        if (typeof displayValue !== 'string' || !displayValue) return [];
+        return [{ id, displayValue }];
+    });
 }
 
 function sortCharacterTraits(traits: CharacterTrait[]): CharacterTrait[] {
@@ -123,6 +141,7 @@ export default function CharacterTraitEditor({
     showAbilityFields = false,
     catalogService,
     getCharacterTraits,
+    getCharacterAbilities,
     addCharacterTrait,
     deleteCharacterTrait,
 }: CharacterTraitEditorProps) {
@@ -141,9 +160,13 @@ export default function CharacterTraitEditor({
     const [abilitySpecialityPlaceholder, setAbilitySpecialityPlaceholder] = useState('Speciality');
     const [abilityExp, setAbilityExp] = useState('');
     const [abilityScore, setAbilityScore] = useState('');
-    const [abilityParameterNames, setAbilityParameterNames] = useState<string[]>([]);
-    const [abilityParameterValues, setAbilityParameterValues] = useState<Record<string, string>>({});
-    const [abilityDisplayTemplate, setAbilityDisplayTemplate] = useState<string | null>(null);
+    const [templateParameterNames, setTemplateParameterNames] = useState<string[]>([]);
+    const [templateParameterValues, setTemplateParameterValues] = useState<Record<string, string>>({});
+    const [displayTemplate, setDisplayTemplate] = useState<string | null>(null);
+    const [characterAbilityOptions, setCharacterAbilityOptions] = useState<CharacterAbilityOption[]>([]);
+    const [selectedCharacterAbilityId, setSelectedCharacterAbilityId] = useState('');
+    const [loadingCharacterAbilities, setLoadingCharacterAbilities] = useState(false);
+    const [errorCharacterAbilities, setErrorCharacterAbilities] = useState<string | null>(null);
     const [addTraitDescription, setAddTraitDescription] = useState<string | null>(null);
     const [addTraitDetails, setAddTraitDetails] = useState<string | null>(null);
     const [loadingAddDescription, setLoadingAddDescription] = useState(false);
@@ -266,9 +289,13 @@ export default function CharacterTraitEditor({
         const requestId = ++addTraitSelectionRequestId.current;
         setSelectedAddTrait(selected);
         setAbilitySpecialityPlaceholder('Speciality');
-        setAbilityParameterNames([]);
-        setAbilityParameterValues({});
-        setAbilityDisplayTemplate(null);
+        setTemplateParameterNames([]);
+        setTemplateParameterValues({});
+        setDisplayTemplate(null);
+        setCharacterAbilityOptions([]);
+        setSelectedCharacterAbilityId('');
+        setLoadingCharacterAbilities(false);
+        setErrorCharacterAbilities(null);
         if (!selected.length) {
             setAddTraitDescription(null);
             setAddTraitDetails(null);
@@ -296,13 +323,34 @@ export default function CharacterTraitEditor({
                 if (showAbilityFields && typeof data?.specialties === 'string') {
                     setAbilitySpecialityPlaceholder(data.specialties);
                 }
-                if (showAbilityFields) {
-                    setAbilityDisplayTemplate(
-                        typeof data?.display_template === 'string' ? data.display_template : null,
-                    );
-                    const parameterNames = getTemplateVariables(data?.display_template);
-                    setAbilityParameterNames(parameterNames);
-                    setAbilityParameterValues(Object.fromEntries(parameterNames.map(parameter => [parameter, ''])));
+                const displayTemplate = typeof data?.display_template === 'string'
+                    ? data.display_template
+                    : null;
+                setDisplayTemplate(displayTemplate);
+                const parameterNames = getTemplateVariables(displayTemplate);
+                setTemplateParameterNames(parameterNames);
+                setTemplateParameterValues(Object.fromEntries(parameterNames.map(parameter => [parameter, ''])));
+                if (!showAbilityFields && parameterNames.includes('ability') && characterId) {
+                    if (!getCharacterAbilities) {
+                        setErrorCharacterAbilities('Character abilities are unavailable for this template.');
+                    } else {
+                        setLoadingCharacterAbilities(true);
+                        getCharacterAbilities(characterId)
+                            .then((abilitiesResponse: any) => {
+                                if (requestId !== addTraitSelectionRequestId.current) return;
+                                setCharacterAbilityOptions(getCharacterAbilityOptions(abilitiesResponse?.data));
+                            })
+                            .catch((error: any) => {
+                                if (requestId !== addTraitSelectionRequestId.current) return;
+                                console.error('Failed to fetch character abilities for trait parameters:', error);
+                                setErrorCharacterAbilities('Failed to load character abilities.');
+                            })
+                            .finally(() => {
+                                if (requestId === addTraitSelectionRequestId.current) {
+                                    setLoadingCharacterAbilities(false);
+                                }
+                            });
+                    }
                 }
                 if (showPoints) {
                     setTraitPointValues(previous => ({ ...previous, [name]: pointValue }));
@@ -340,16 +388,37 @@ export default function CharacterTraitEditor({
         const name = getTraitName(selectedAddTrait[0]);
         if (!name) return;
 
-        const details: AbilityDetails | undefined = showAbilityFields
+        const parameterValues: Record<string, string> = {
+            ...templateParameterValues,
+        };
+        const parameters: Record<string, string | number> = {};
+        templateParameterNames.forEach(parameter => {
+            if (parameter === 'ability' && !showAbilityFields) {
+                const selectedAbility = characterAbilityOptions.find(
+                    ability => String(ability.id) === selectedCharacterAbilityId,
+                );
+                if (selectedAbility) {
+                    parameters.character_ability_id = typeof selectedAbility.id === 'string'
+                        && selectedAbility.id.trim() !== ''
+                        && Number.isFinite(Number(selectedAbility.id))
+                        ? Number(selectedAbility.id)
+                        : selectedAbility.id;
+                    parameterValues.ability = selectedAbility.displayValue;
+                }
+            } else {
+                parameters[parameter] = templateParameterValues[parameter] ?? '';
+            }
+        });
+        const details: TraitDetails | undefined = showAbilityFields
             ? {
                 speciality: abilitySpeciality || null,
                 exp: abilityExp === '' ? null : Number(abilityExp),
                 score: abilityScore === '' ? null : Number(abilityScore),
-                parameters: Object.fromEntries(
-                    abilityParameterNames.map(parameter => [parameter, abilityParameterValues[parameter] ?? '']),
-                ),
+                parameters,
             }
-            : undefined;
+            : templateParameterNames.length
+                ? { parameters }
+                : undefined;
         setSubmittingTrait(true);
         addCharacterTrait(characterId, name, details)
             .catch((error: any) => {
@@ -358,7 +427,7 @@ export default function CharacterTraitEditor({
             .finally(() => {
                 const addedTrait: CharacterTrait = {
                     name,
-                    displayValue: getDisplayValue(abilityDisplayTemplate, details?.parameters ?? {}),
+                    displayValue: getDisplayValue(displayTemplate, parameterValues),
                     ...details,
                 };
                 setCharacterTraits(previous => sortCharacterTraits([
@@ -372,9 +441,12 @@ export default function CharacterTraitEditor({
                 setAbilitySpecialityPlaceholder('Speciality');
                 setAbilityExp('');
                 setAbilityScore('');
-                setAbilityParameterNames([]);
-                setAbilityParameterValues({});
-                setAbilityDisplayTemplate(null);
+                setTemplateParameterNames([]);
+                setTemplateParameterValues({});
+                setDisplayTemplate(null);
+                setCharacterAbilityOptions([]);
+                setSelectedCharacterAbilityId('');
+                setErrorCharacterAbilities(null);
                 if (onSave) onSave();
                 setSubmittingTrait(false);
             });
@@ -490,21 +562,43 @@ export default function CharacterTraitEditor({
                             selected={selectedAddTrait}
                         />
                     </div>
+                    {templateParameterNames.map(parameter => (
+                        <div className="col-12 col-md-3" key={parameter}>
+                            {parameter === 'ability' && !showAbilityFields ? (
+                                <Form.Select
+                                    aria-label="Character ability parameter"
+                                    value={selectedCharacterAbilityId}
+                                    disabled={loadingCharacterAbilities}
+                                    onChange={event => setSelectedCharacterAbilityId(event.target.value)}
+                                >
+                                    <option value="">
+                                        {loadingCharacterAbilities
+                                            ? 'Loading abilities...'
+                                            : characterAbilityOptions.length
+                                                ? 'Select ability'
+                                                : 'No character abilities found'}
+                                    </option>
+                                    {characterAbilityOptions.map(ability => (
+                                        <option key={ability.id} value={ability.id}>
+                                            {ability.displayValue}
+                                        </option>
+                                    ))}
+                                </Form.Select>
+                            ) : (
+                                <Form.Control
+                                    aria-label={`${singular} parameter ${parameter}`}
+                                    placeholder={parameter}
+                                    value={templateParameterValues[parameter] ?? ''}
+                                    onChange={event => setTemplateParameterValues(previous => ({
+                                        ...previous,
+                                        [parameter]: event.target.value,
+                                    }))}
+                                />
+                            )}
+                        </div>
+                    ))}
                     {showAbilityFields && (
                         <>
-                            {abilityParameterNames.map(parameter => (
-                                <div className="col-12 col-md-3" key={parameter}>
-                                    <Form.Control
-                                        aria-label={`Ability parameter ${parameter}`}
-                                        placeholder={parameter}
-                                        value={abilityParameterValues[parameter] ?? ''}
-                                        onChange={event => setAbilityParameterValues(previous => ({
-                                            ...previous,
-                                            [parameter]: event.target.value,
-                                        }))}
-                                    />
-                                </div>
-                            ))}
                             <div className="col-12 col-md-3">
                                 <Form.Control
                                     aria-label="Ability speciality"
@@ -540,7 +634,15 @@ export default function CharacterTraitEditor({
                         <Button
                             variant="primary"
                             onClick={handleAddTrait}
-                            disabled={!selectedAddTrait.length || submittingTrait || loadingAddDescription || !characterId || !validAbilityNumbers}
+                            disabled={
+                                !selectedAddTrait.length
+                                || submittingTrait
+                                || loadingAddDescription
+                                || loadingCharacterAbilities
+                                || (!showAbilityFields && templateParameterNames.includes('ability') && !selectedCharacterAbilityId)
+                                || !characterId
+                                || !validAbilityNumbers
+                            }
                             style={{ whiteSpace: 'nowrap' }}
                         >
                             {submittingTrait ? (
@@ -556,6 +658,9 @@ export default function CharacterTraitEditor({
                 </div>
                 {showAbilityFields && !validAbilityNumbers && (
                     <Form.Text className="text-danger">Experience and score must be whole numbers.</Form.Text>
+                )}
+                {errorCharacterAbilities && (
+                    <Alert variant="danger" className="mt-2">{errorCharacterAbilities}</Alert>
                 )}
                 {errorTraitOptions && (
                     <Alert variant="danger" className="mt-2">{errorTraitOptions}</Alert>

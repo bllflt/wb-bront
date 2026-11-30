@@ -45,8 +45,8 @@ const getCharacterVirtues = (id) => {
   return api.get(`characters/${id}/virtues`);
 };
 
-const addCharacterVirtue = (id, virtueName) => {
-  return api.post(`characters/${id}/virtues/`, { name: virtueName });
+const addCharacterVirtue = (id, virtueName, details = {}) => {
+  return api.post(`characters/${id}/virtues/`, { name: virtueName, ...details });
 };
 
 const deleteCharacterVirtue = (id, virtueName) => {
@@ -57,8 +57,8 @@ const getCharacterFlaws = (id) => {
   return api.get(`characters/${id}/flaws`);
 };
 
-const addCharacterFlaw = (id, flawName) => {
-  return api.post(`characters/${id}/flaws/`, { name: flawName });
+const addCharacterFlaw = (id, flawName, details = {}) => {
+  return api.post(`characters/${id}/flaws/`, { name: flawName, ...details });
 };
 
 const deleteCharacterFlaw = (id, flawName) => {
