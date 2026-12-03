@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Alert from 'react-bootstrap/Alert';
 import Form from 'react-bootstrap/Form';
+import OverlayTrigger from 'react-bootstrap/OverlayTrigger';
+import Tooltip from 'react-bootstrap/Tooltip';
 import CharacterService from '../services/CharacterService';
 
 const characteristicFields = [
@@ -120,7 +122,12 @@ export default function CharacterCharacteristicsEditor({
                 ) : characteristics ? (
                     characteristicFields.map(({ key, label }) => (
                         <div key={key} className="d-flex align-items-center gap-1">
-                            <span>{label}</span>
+                            <OverlayTrigger
+                                placement="right"
+                                overlay={<Tooltip id={`tooltip-characteristic-${key}`}>{key}</Tooltip>}
+                            >
+                                <span style={{ cursor: 'pointer' }}>{label}</span>
+                            </OverlayTrigger>
                             <Form.Select
                                 size="sm"
                                 aria-label={label}

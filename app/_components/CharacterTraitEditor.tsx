@@ -505,7 +505,7 @@ export default function CharacterTraitEditor({
                             >
                                 <div className="me-3">
                                     <OverlayTrigger
-                                        placement="top"
+                                        placement="right"
                                         overlay={
                                             <Tooltip id={`tooltip-${singular}-${index}`}>
                                                 {traitDescriptions[trait.name] || 'Loading description...'}
